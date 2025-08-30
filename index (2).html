@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>بازی آموزشی رنگ‌ها و سؤال‌ها</title>
+  <style>
+    body {font-family: "Vazirmatn", sans-serif; text-align: center; background: #fdf6e3; margin:0; padding:0;}
+    h1 {margin: 15px 0 5px 0; font-size: 1.8rem; color: #444;}
+    .score-board {font-size: 1.5rem; margin-bottom: 15px; color: #fbc02d;}
+    .star {font-size: 2rem; color: #ccc; transition: color 0.3s ease;}
+    .star.active {color: gold; text-shadow: 0 0 8px rgba(255,215,0,0.8);}
+    .container {display: flex; flex-direction: column; gap: 15px; padding: 20px; max-width: 600px; margin: auto;}
+    .bar {padding: 20px; border-radius: 12px; color: white; font-size: 1.2rem; font-weight: bold; cursor: pointer; transition: transform 0.3s ease;}
+    .bar:hover {transform: scale(1.05); opacity: 0.9;}
+    .bar.disabled {opacity: 0.4; cursor: not-allowed; transform: none!important;}
+    .question-box {display: none; animation: fadeIn 0.6s ease; background: #fff; border-radius: 15px; padding: 25px; margin: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.2);}
+    .question-text {font-size: 1.4rem; margin-bottom: 15px; color: #333;}
+    .timer {font-size: 1.3rem; font-weight: bold; color: #e53935; margin-bottom: 10px;}
+    .blinking {animation: blink 1s infinite; color: red!important;}
+    @keyframes blink {0%,50%,100%{opacity:1;} 25%,75%{opacity:0;}}
+    input[type="text"] {padding: 10px; width: 80%; font-size: 1rem; border: 2px solid #ccc; border-radius: 10px; outline: none;}
+    button {margin-top: 15px; padding: 10px 20px; font-size: 1rem; border: none; border-radius: 10px; cursor: pointer; background: #4caf50; color: white; transition: background 0.3s;}
+    button:hover {background: #388e3c;}
+    .feedback {font-size: 1.2rem; margin-top: 15px; font-weight: bold;}
+    .back-btn {background: #ff9800; margin-top: 20px;}
+    .restart-btn {background: #1976d2; margin-top: 25px; display: none;}
+    @keyframes fadeIn {from {opacity:0; transform:scale(0.95);} to {opacity:1; transform:scale(1);}}
+    .red {background:#e53935;} .blue{background:#1e88e5;} .green{background:#43a047;}
+    .yellow{background:#fdd835; color:#333;} .purple{background:#8e24aa;} .orange{background:#fb8c00;}
+    @media (max-width:600px){.bar{font-size:1rem; padding:15px;}}
+  </style>
+</head>
+<body>
+
+  <h1>🎨 یک نوار رنگی انتخاب کن تا سؤال نمایان شود!</h1>
+  <div class="score-board" id="score-board"></div>
+
+  <div class="container" id="bars-container">
+    <div class="bar red">نوار قرمز 🔴</div>
+    <div class="bar blue">نوار آبی 🔵</div>
+    <div class="bar green">نوار سبز 🟢</div>
+    <div class="bar yellow">نوار زرد 🟡</div>
+    <div class="bar purple">نوار بنفش 🟣</div>
+    <div class="bar orange">نوار نارنجی 🟠</div>
+  </div>
+
+  <div class="question-box" id="question-box">
+    <div class="timer" id="timer">⏱ 30 ثانیه</div>
+    <div class="question-text" id="question"></div>
+    <input type="text" id="answer" placeholder="پاسخ خود را اینجا بنویس...">
+    <br>
+    <button onclick="checkAnswer()">ثبت پاسخ</button>
+    <div class="feedback" id="feedback"></div>
+    <button class="back-btn" onclick="goBack()">بازگشت به نوارها</button>
+  </div>
+
+  <button class="restart-btn" id="restart-btn" onclick="restartGame()">🔄 شروع دوباره بازی</button>
+
+  <!-- صدای بوق پایان زمان -->
+  <audio id="beep-sound">
+    <source src="https://actions.google.com/sounds/v1/alarms/beep_short.ogg" type="audio/ogg">
+  </audio>
+
+  <!-- صدای دست زدن (پاسخ درست) -->
+  <audio id="clap-sound">
+    <source src="https://actions.google.com/sounds/v1/crowds/applause.ogg" type="audio/ogg">
+  </audio>
+
+  <!-- صدای اخطار (پاسخ نادرست) -->
+  <audio id="wrong-sound">
+    <source src="https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg" type="audio/ogg">
+  </audio>
+
+  <script>
+    const questions = [
+      {q: "پایتخت ایران چیست؟", a: "تهران"},
+      {q: "حاصل ضرب ۵ در ۷ چیست؟", a: "35"},
+      {q: "بزرگ‌ترین سیاره منظومه شمسی کدام است؟", a: "مشتری"},
+      {q: "چند تا ۵۰ تومانی می‌شود ۱۵۰ تومان؟", a: "3"},
+      {q: "مترادف کلمه 'خوشحال' چیست؟", a: "شاد"},
+      {q: "نام دیگر کربن دی اکسید چیست؟", a: "گازکربنیک"}
+    ];
+
+    let availableQuestions, currentQuestion, currentBar, score, answered, stars;
+    let timerInterval, timeLeft;
+    const scoreBoard = document.getElementById("score-board");
+    const restartBtn = document.getElementById("restart-btn");
+    const timerElement = document.getElementById("timer");
+    const beepSound = document.getElementById("beep-sound");
+    const clapSound = document.getElementById("clap-sound");
+    const wrongSound = document.getElementById("wrong-sound");
+
+    function initGame() {
+      availableQuestions = [...questions];
+      currentQuestion = null;
+      currentBar = null;
+      score = 0;
+      answered = false;
+
+      document.querySelectorAll(".bar").forEach(bar => {
+        bar.classList.remove("disabled");
+      });
+
+      scoreBoard.innerHTML = "";
+      for (let i = 0; i < questions.length; i++) {
+        let star = document.createElement("span");
+        star.classList.add("star");
+        star.innerHTML = "★";
+        scoreBoard.appendChild(star);
+      }
+      stars = document.querySelectorAll(".star");
+
+      restartBtn.style.display = "none";
+    }
+
+    initGame();
+
+    document.querySelectorAll(".bar").forEach(bar => {
+      bar.addEventListener("click", () => {
+        if (bar.classList.contains("disabled")) return;
+        if (availableQuestions.length === 0) return;
+
+        const randomIndex = Math.floor(Math.random() * availableQuestions.length);
+        currentQuestion = availableQuestions[randomIndex];
+        availableQuestions.splice(randomIndex, 1);
+
+        currentBar = bar;
+        currentBar.classList.add("disabled");
+
+        document.getElementById("question").innerText = currentQuestion.q;
+        document.getElementById("bars-container").style.display = "none";
+        document.getElementById("question-box").style.display = "block";
+        document.getElementById("answer").value = "";
+        document.getElementById("feedback").innerText = "";
+        answered = false;
+
+        startTimer();
+      });
+    });
+
+    function startTimer() {
+      clearInterval(timerInterval);
+      timeLeft = 30;
+      timerElement.innerText = "⏱ " + timeLeft + " ثانیه";
+      timerElement.classList.remove("blinking");
+
+      timerInterval = setInterval(() => {
+        timeLeft--;
+        timerElement.innerText = "⏱ " + timeLeft + " ثانیه";
+
+        if (timeLeft <= 10) {
+          timerElement.classList.add("blinking");
+        }
+
+        if (timeLeft <= 0) {
+          clearInterval(timerInterval);
+          document.getElementById("feedback").innerText = "⏰ زمان تمام شد!";
+          document.getElementById("feedback").style.color = "red";
+          beepSound.play(); // پخش صدای بوق
+          answered = true;
+        }
+      }, 1000);
+    }
+
+    function checkAnswer() {
+      if (answered) return;
+      const userAns = document.getElementById("answer").value.trim();
+      if (userAns === "") {
+        document.getElementById("feedback").innerText = "⚠️ لطفا پاسخی وارد کن!";
+        document.getElementById("feedback").style.color = "orange";
+        return;
+      }
+      clearInterval(timerInterval);
+      if (userAns === currentQuestion.a) {
+        document.getElementById("feedback").innerText = "✅ آفرین! پاسخ درست است.";
+        document.getElementById("feedback").style.color = "green";
+        stars[score].classList.add("active");
+        score++;
+        clapSound.play(); // پخش صدای تشویق
+      } else {
+        document.getElementById("feedback").innerText = "❌ پاسخ نادرست!";
+        document.getElementById("feedback").style.color = "red";
+        wrongSound.play(); // پخش صدای اخطار
+      }
+      answered = true;
+
+      if (availableQuestions.length === 0) {
+        setTimeout(() => {
+          alert("🏆 بازی تمام شد! شما " + score + " ستاره گرفتی از " + questions.length + "⭐");
+          restartBtn.style.display = "inline-block";
+        }, 500);
+      }
+    }
+
+    function goBack() {
+      clearInterval(timerInterval);
+      document.getElementById("question-box").style.display = "none";
+      document.getElementById("bars-container").style.display = "flex";
+    }
+
+    function restartGame() {
+      clearInterval(timerInterval);
+      initGame();
+      document.getElementById("question-box").style.display = "none";
+      document.getElementById("bars-container").style.display = "flex";
+    }
+  </script>
+
+</body>
+</html>
